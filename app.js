@@ -1,4 +1,4 @@
-import { firebaseConfig } from './config.js?v=2';
+import { firebaseConfig } from './config.js?v=3';
 
 /* =========================================================
    Spotter — Phase 2
@@ -81,6 +81,7 @@ function setPath(obj, path, val) {
   for (let i = 0; i < keys.length - 1; i++) { o[keys[i]] = o[keys[i]] && typeof o[keys[i]] === 'object' ? o[keys[i]] : {}; o = o[keys[i]]; }
   o[keys[keys.length - 1]] = val;
 }
+const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
@@ -292,8 +293,10 @@ function authView() {
       <div class="stack">
         <button class="btn btn-primary" data-action="email-in">Sign in</button>
         <button class="btn btn-ghost" data-action="email-up">Create account</button>
+        <button class="btn btn-text" data-action="reset-pw">Forgot password?</button>
         <button class="btn btn-text" data-action="auth-mode" data-mode="main">Back</button>
-      </div>` : `
+      </div>
+      <p class="muted" style="font-size:13px;text-align:center;margin-top:6px">Signed up with Google? That account has no password. Use Continue with Google, or tap Forgot password to set one.</p>` : `
       <div class="err" id="auth-err"></div>
       <button class="btn btn-ghost" data-action="google">${I.google} Continue with Google</button>
       <div class="divider">or</div>
@@ -302,8 +305,12 @@ function authView() {
 }
 function authError(e) {
   const map = {
-    'auth/invalid-credential': 'Wrong email or password.', 'auth/wrong-password': 'Wrong email or password.',
-    'auth/user-not-found': 'No account with that email. Create one instead.', 'auth/email-already-in-use': 'That email already has an account. Sign in instead.',
+    'auth/invalid-credential': 'Wrong email or password. If you signed up with Google, use Continue with Google instead.', 'auth/wrong-password': 'Wrong email or password.',
+    'auth/missing-password': 'Enter your password.', 'auth/too-many-requests': 'Too many tries. Wait a minute and try again.',
+    'auth/network-request-failed': 'No connection. Check your internet and try again.',
+    'auth/requires-recent-login': 'For security, sign out and back in, then try again.',
+    'auth/provider-already-linked': 'You already have a password.', 'auth/credential-already-in-use': 'That email is already used by another account.',
+    'auth/user-not-found': 'No account with that email. Create one instead.', 'auth/email-already-in-use': 'That email already has an account (maybe through Google). Sign in, use Continue with Google, or tap Forgot password.',
     'auth/weak-password': 'Password needs at least 6 characters.', 'auth/invalid-email': 'That email doesn\'t look right.',
     'auth/popup-closed-by-user': 'Sign-in was closed. Try again.', 'auth/popup-blocked': 'Popup blocked. Use email and password instead.',
     'auth/unauthorized-domain': 'This domain isn\'t authorized in Firebase yet.',
@@ -649,7 +656,18 @@ function youView() {
       <div class="row"><div class="k">Light mode</div><button class="switch ${light ? 'on' : ''}" data-action="theme" role="switch" aria-checked="${light}" aria-label="Light mode"></button></div>
       <div class="row"><div class="k">Signed in<small>${esc(S.user.email || 'Demo')}</small></div><button class="btn-text" data-action="signout" style="font-weight:700">Sign out</button></div>
     </div>
-    <p class="muted" style="text-align:center;font-size:12px;margin-top:22px">Spotter v2 · Phase 2</p>
+
+    <div class="section-label">Sign-in methods</div>
+    <div class="card">
+      ${(() => {
+        const prov = (S.user.providerData || []).map((p) => p.providerId);
+        const hasPw = prov.includes('password'), hasG = prov.includes('google.com');
+        return `<div class="row"><div class="k">Google</div><span class="tag ${hasG ? 'tag-ok' : ''}">${hasG ? '✓ Linked' : 'Not linked'}</span></div>
+          <div class="row" style="${hasPw ? '' : 'border-bottom:0'}"><div class="k">Password<small>${hasPw ? 'You can sign in with email and password' : 'Backup way to sign in if Google acts up'}</small></div>${hasPw ? '<span class="tag tag-ok">✓ Set</span>' : ''}</div>
+          ${hasPw || !S.user.email ? '' : `<div class="deck-add" style="border:0;padding-top:0"><input class="input" id="new-pw" type="password" autocomplete="new-password" placeholder="New password (6+ characters)"><button class="mini-btn" data-action="add-pw">Save</button></div>`}`;
+      })()}
+    </div>
+    <p class="muted" style="text-align:center;font-size:12px;margin-top:22px">Spotter v2.1 · Phase 2</p>
   `;
 }
 
@@ -806,6 +824,18 @@ const actions = {
 
   'auth-mode': (el) => { S.authMode = el.dataset.mode; render(); },
   'google': () => api.google().catch(authError),
+  'reset-pw': async () => {
+    const e = ($('#em')?.value || '').trim();
+    if (!e) { $('#auth-err').textContent = 'Enter your email above first.'; return; }
+    try { await api.resetPassword(e); $('#auth-err').textContent = ''; toast('Check your email for a reset link'); }
+    catch (err) { authError(err); }
+  },
+  'add-pw': async () => {
+    const pw = $('#new-pw')?.value || '';
+    if (pw.length < 6) { toast('Password needs at least 6 characters'); return; }
+    try { await api.addPassword(pw); toast('Password saved ✓'); render(); }
+    catch (err) { console.error(err); toast(err?.code === 'auth/requires-recent-login' ? 'Sign out and back in, then try again' : 'Couldn\'t save the password'); }
+  },
   'email-in': () => { const e = $('#em').value.trim(), p = $('#pw').value; api.emailIn(e, p).catch(authError); },
   'email-up': () => { const e = $('#em').value.trim(), p = $('#pw').value; api.emailUp(e, p).catch(authError); },
 
@@ -882,7 +912,24 @@ async function firebaseApi() {
   const docs = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }));
   return {
     onAuth: (cb) => AU.onAuthStateChanged(auth, cb),
-    google: () => AU.signInWithPopup(auth, new AU.GoogleAuthProvider()),
+    // Home-screen app: full-page redirect keeps everything inside the app (requires authDomain == hosting domain).
+    // Browser tab: popup, falling back to redirect if the popup is blocked.
+    async google() {
+      const provider = new AU.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      if (isStandalone()) return AU.signInWithRedirect(auth, provider);
+      try { return await AU.signInWithPopup(auth, provider); }
+      catch (e) {
+        if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) return AU.signInWithRedirect(auth, provider);
+        throw e;
+      }
+    },
+    redirectResult: () => AU.getRedirectResult(auth),
+    resetPassword: (email) => AU.sendPasswordResetEmail(auth, email),
+    async addPassword(pw) {
+      await AU.linkWithCredential(auth.currentUser, AU.EmailAuthProvider.credential(auth.currentUser.email, pw));
+      await auth.currentUser.reload();
+    },
     emailIn: (e, p) => AU.signInWithEmailAndPassword(auth, e, p),
     emailUp: (e, p) => AU.createUserWithEmailAndPassword(auth, e, p),
     signOut: () => AU.signOut(auth),
@@ -967,6 +1014,7 @@ function demoApi() {
   return {
     onAuth: (cb) => { setTimeout(() => cb(user), 150); return () => {}; },
     google: async () => {}, emailIn: async () => {}, emailUp: async () => {}, signOut: async () => {},
+    redirectResult: async () => null, resetPassword: async () => {}, addPassword: async () => {},
     findHousehold: async () => 'demo', createHousehold: async () => 'demo', joinHousehold: async () => 'demo',
     watchHousehold: (hid, cb) => { L.hh.push(cb); return later(emit); },
     watchWorkouts: (hid, since, cb) => { L.w.push(cb); return later(emit); },
@@ -993,6 +1041,7 @@ function demoApi() {
   try { api = DEMO ? demoApi() : await firebaseApi(); }
   catch (e) { console.error(e); $('#app').innerHTML = '<div class="auth"><h1 style="font-size:30px">Can\'t reach Spotter</h1><p class="tag">Check your connection and reopen the app.</p></div>'; return; }
   render();
+  api.redirectResult().catch((e) => { console.error(e); setTimeout(() => authError(e), 300); });
   api.onAuth(async (user) => {
     cleanup();
     Object.assign(S, { user, hid: null, hh: null, workouts: [], workoutsLoaded: false, weeks: {}, weeksLoaded: false, ledger: [], ledgerLoaded: false, onboard: 'choose' });

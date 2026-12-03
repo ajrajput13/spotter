@@ -16,8 +16,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
   <script>
+    // Spotter now lives on Firebase Hosting (same domain as sign-in). Send old GitHub Pages visits there.
+    if (location.hostname.endsWith('github.io')) location.replace('https://spotter-d7ed4.web.app/' + location.search);
     try { if (localStorage.getItem('spotter-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
   </script>
 </head>
@@ -28,6 +30,6 @@
   <div id="sheet-root"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <canvas id="confetti" aria-hidden="true"></canvas>
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>
