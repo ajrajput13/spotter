@@ -45,6 +45,20 @@ service cloud.firestore {
         );
         allow delete: if isMember(hid) && resource.data.uid == request.auth.uid;
       }
+
+      // Weekly records: either member can open/settle a week or use their rest card
+      match /weeks/{wid} {
+        allow read, create, update: if isMember(hid);
+      }
+
+      // Debts: you can only create a debt you owe; only the other person can mark it paid
+      match /ledger/{lid} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid) && request.resource.data.owedBy == request.auth.uid;
+        allow update: if isMember(hid)
+          && resource.data.owedBy != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paidAt']);
+      }
     }
   }
 }

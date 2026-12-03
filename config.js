@@ -1,5 +1,4 @@
-// Paste your Firebase web app config here (Firebase console → Project settings → Your apps → SDK setup and configuration → Config).
-// While apiKey still starts with "PASTE", the app runs in demo mode with sample data.
+// Firebase web app config (safe to be public; Firestore rules protect the data).
 export const firebaseConfig = {
   apiKey: "AIzaSyDHAZiQYek_Rq0TflclypUqsJ4T6YGu3Dk",
   authDomain: "spotter-d7ed4.firebaseapp.com",
